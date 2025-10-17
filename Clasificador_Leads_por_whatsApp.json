@@ -1,0 +1,521 @@
+{
+  "name": "Clasificador_Leads_Switch",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        200
+      ],
+      "id": "whatsapp-trigger",
+      "name": "WhatsApp Trigger",
+      "webhookId": "clasificador-leads-001",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "TU_WHATSAPP_CREDENTIAL",
+          "name": "WhatsApp Business"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.messages[0].text.body }}",
+        "options": {
+          "systemMessage": "Eres un clasificador de intenciones.\n\nTu ÚNICO trabajo es analizar el mensaje del usuario y clasificarlo en UNA de estas 4 categorías:\n\n1. VENTAS: Si pregunta por precios, productos, servicios, cotizaciones, comprar\n2. SOPORTE: Si reporta problema, falla, error, no funciona, ayuda técnica\n3. CONSULTA: Si hace pregunta general, información, horarios, ubicación\n4. OTRO: Si no encaja claramente en ninguna anterior\n\nRESPONDE SOLO con una palabra: VENTAS, SOPORTE, CONSULTA u OTRO.\n\nEjemplos:\nUsuario: 'Cuánto cuesta el plan premium?' → VENTAS\nUsuario: 'No me carga la app' → SOPORTE\nUsuario: 'A qué hora abren?' → CONSULTA\nUsuario: 'Hola' → OTRO",
+          "maxIterations": 1
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -160,
+        200
+      ],
+      "id": "ai-clasificador",
+      "name": "AI Clasificador"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -160,
+        400
+      ],
+      "id": "openai-model",
+      "name": "OpenAI Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "TU_OPENAI_CREDENTIAL",
+          "name": "OpenAI Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extrae la clasificación y datos del lead\nconst item = $input.item;\nconst clasificacion = item.json.output.trim().toUpperCase();\nconst mensaje = $('WhatsApp Trigger').item.json.messages[0].text.body;\nconst telefono = $('WhatsApp Trigger').item.json.messages[0].from;\nconst nombrePerfil = $('WhatsApp Trigger').item.json.contacts[0]?.profile?.name || 'Sin nombre';\n\n// Prepara los datos estructurados\nitem.json.leadData = {\n  clasificacion: clasificacion,\n  nombre: nombrePerfil,\n  telefono: telefono,\n  mensaje: mensaje,\n  fecha: new Date().toISOString(),\n  fecha_legible: new Date().toLocaleString('es-CO')\n};\n\nreturn item;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        200
+      ],
+      "id": "extraer-datos",
+      "name": "Extraer y Estructurar Datos"
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.leadData.clasificacion }}",
+                    "rightValue": "VENTAS",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "ventas"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.leadData.clasificacion }}",
+                    "rightValue": "SOPORTE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "soporte"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.leadData.clasificacion }}",
+                    "rightValue": "CONSULTA",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "consulta"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        320,
+        200
+      ],
+      "id": "switch-clasificador",
+      "name": "Switch: Clasificar Lead"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "TU_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads_Ventas",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "={{ $json.leadData.fecha_legible }}",
+            "Nombre": "={{ $json.leadData.nombre }}",
+            "Telefono": "={{ $json.leadData.telefono }}",
+            "Mensaje": "={{ $json.leadData.mensaje }}",
+            "Estado": "Pendiente"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        560,
+        0
+      ],
+      "id": "guardar-ventas",
+      "name": "Guardar en Leads_Ventas",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "TU_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "TU_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Tickets_Soporte",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "={{ $json.leadData.fecha_legible }}",
+            "Nombre": "={{ $json.leadData.nombre }}",
+            "Telefono": "={{ $json.leadData.telefono }}",
+            "Problema": "={{ $json.leadData.mensaje }}",
+            "Estado": "Abierto",
+            "Prioridad": "Media"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        560,
+        160
+      ],
+      "id": "guardar-soporte",
+      "name": "Guardar en Tickets_Soporte",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "TU_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "TU_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Consultas",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "={{ $json.leadData.fecha_legible }}",
+            "Nombre": "={{ $json.leadData.nombre }}",
+            "Telefono": "={{ $json.leadData.telefono }}",
+            "Consulta": "={{ $json.leadData.mensaje }}",
+            "Respondido": "No"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        560,
+        320
+      ],
+      "id": "guardar-consulta",
+      "name": "Guardar en Consultas",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "TU_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "TU_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sin_Clasificar",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "={{ $json.leadData.fecha_legible }}",
+            "Nombre": "={{ $json.leadData.nombre }}",
+            "Telefono": "={{ $json.leadData.telefono }}",
+            "Mensaje": "={{ $json.leadData.mensaje }}",
+            "Requiere_Revision": "Sí"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        560,
+        480
+      ],
+      "id": "guardar-otro",
+      "name": "Guardar en Sin_Clasificar",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "TU_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "notificaciones@tuempresa.com",
+        "toEmail": "ventas@tuempresa.com",
+        "subject": "=🔔 Nuevo Lead de VENTAS",
+        "emailType": "html",
+        "message": "=<h2>Nuevo Lead Interesado</h2>\n<p><strong>Nombre:</strong> {{ $json.leadData.nombre }}</p>\n<p><strong>Teléfono:</strong> {{ $json.leadData.telefono }}</p>\n<p><strong>Mensaje:</strong> {{ $json.leadData.mensaje }}</p>\n<p><strong>Fecha:</strong> {{ $json.leadData.fecha_legible }}</p>\n<hr>\n<p>Contactar lo antes posible</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        800,
+        0
+      ],
+      "id": "notificar-ventas",
+      "name": "Notificar Email Ventas",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "TU_GMAIL_CREDENTIAL",
+          "name": "Gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "ID_GRUPO_TELEGRAM_SOPORTE",
+        "text": "=🆘 Nuevo Ticket de Soporte\n\n👤 Nombre: {{ $json.leadData.nombre }}\n📞 Teléfono: {{ $json.leadData.telefono }}\n❗ Problema: {{ $json.leadData.mensaje }}\n⏰ Fecha: {{ $json.leadData.fecha_legible }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        160
+      ],
+      "id": "notificar-soporte",
+      "name": "Notificar Telegram Soporte",
+      "credentials": {
+        "telegramApi": {
+          "id": "TU_TELEGRAM_CREDENTIAL",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/{{ $('WhatsApp Trigger').item.json.metadata.phone_number_id }}/messages",
+        "sendHeaders": true,
+        "specifyHeaders": "json",
+        "jsonHeaders": "={\n  \"Authorization\": \"Bearer TU_WHATSAPP_TOKEN\",\n  \"Content-Type\": \"application/json\"\n}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "messaging_product",
+              "value": "whatsapp"
+            },
+            {
+              "name": "to",
+              "value": "={{ $('WhatsApp Trigger').item.json.messages[0].from }}"
+            },
+            {
+              "name": "type",
+              "value": "text"
+            },
+            {
+              "name": "text[body]",
+              "value": "=Hola {{ $json.leadData.nombre }} 👋\n\nGracias por tu consulta. Te responderemos pronto.\n\nHorario de atención: Lun-Vie 9AM-6PM"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        320
+      ],
+      "id": "responder-consulta",
+      "name": "Auto-Respuesta Consulta"
+    }
+  ],
+  "connections": {
+    "WhatsApp Trigger": {
+      "main": [
+        [
+          {
+            "node": "AI Clasificador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Clasificador": {
+      "main": [
+        [
+          {
+            "node": "Extraer y Estructurar Datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Clasificador",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer y Estructurar Datos": {
+      "main": [
+        [
+          {
+            "node": "Switch: Clasificar Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch: Clasificar Lead": {
+      "main": [
+        [
+          {
+            "node": "Guardar en Leads_Ventas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guardar en Tickets_Soporte",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guardar en Consultas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guardar en Sin_Clasificar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar en Leads_Ventas": {
+      "main": [
+        [
+          {
+            "node": "Notificar Email Ventas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar en Tickets_Soporte": {
+      "main": [
+        [
+          {
+            "node": "Notificar Telegram Soporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar en Consultas": {
+      "main": [
+        [
+          {
+            "node": "Auto-Respuesta Consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

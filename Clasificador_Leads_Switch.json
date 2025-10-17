@@ -1,0 +1,664 @@
+{
+  "name": "Clasificador_Leads_Switch",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "95f024de-c1bd-4bab-9165-8d0630936527",
+      "name": "WhatsApp Trigger",
+      "webhookId": "8ffd4518-4b81-4804-9022-3acb58334c59",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "IagD394L3rlymwoz",
+          "name": "WhatsApp OAuth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.messages[0].text.body }}",
+        "options": {
+          "systemMessage": "=Eres un clasificador de intenciones.\n\nTu ÚNICO trabajo es analizar el mensaje del usuario y clasificarlo en UNA de estas 4 categorías:\n\n1. VENTAS: Si pregunta por precios, productos, servicios, cotizaciones, comprar, \"cuánto cuesta\"\n2. SOPORTE: Si reporta problema, falla, error, \"no funciona\", ayuda técnica, reclamo\n3. CONSULTA: Si hace pregunta general, información, horarios, ubicación, \"cómo llegar\"\n4. OTRO: Si saluda solamente, o no encaja en ninguna anterior\n\nRESPONDE SOLO con UNA palabra: VENTAS, SOPORTE, CONSULTA u OTRO.\n\nEjemplos:\nUsuario: \"Cuánto cuesta el plan premium?\" → VENTAS\nUsuario: \"No me carga la app\" → SOPORTE\nUsuario: \"A qué hora abren?\" → CONSULTA\nUsuario: \"Hola\" → OTRO",
+          "maxIterations": 1
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "05b76613-b739-4244-a384-23a756a1017b",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        80,
+        208
+      ],
+      "id": "d23e44b0-fb65-40d6-89dc-b1098e3bb2de",
+      "name": "AI Clasificador",
+      "credentials": {
+        "openAiApi": {
+          "id": "94LOYouGEGwxXF6w",
+          "name": "OpenAi account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extrae la clasificación y datos del lead\nconst item = $input.item;\nconst clasificacion = item.json.output.trim().toUpperCase();\nconst mensaje = $('WhatsApp Trigger').item.json.messages[0].text.body;\nconst telefono = $('WhatsApp Trigger').item.json.messages[0].from;\nconst nombrePerfil = $('WhatsApp Trigger').item.json.contacts[0]?.profile?.name || 'Sin nombre';\n\n// Prepara los datos estructurados\nitem.json.leadData = {\n  clasificacion: clasificacion,\n  nombre: nombrePerfil,\n  telefono: telefono,\n  mensaje: mensaje,\n  fecha: new Date().toISOString(),\n  fecha_legible: new Date().toLocaleString('es-CO')\n};\n\nreturn item;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        0
+      ],
+      "id": "eb6c8892-c571-44e2-ab6c-c7df5cb7b35c",
+      "name": "Extraer y Estructurar Datos"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.leadData.clasificacion }}",
+                    "rightValue": "VENTAS",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "efa3ee47-71ee-47e8-9c10-ab971b9cc1be"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ventas"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ec6a6b61-d04f-4aaa-9a1a-be1197f6c78b",
+                    "leftValue": "={{ $json.leadData.clasificacion }}",
+                    "rightValue": "SOPORTE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "soporte"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "12750673-5c64-425e-9278-a28a00cda58b",
+                    "leftValue": "={{ $json.leadData.clasificacion }}",
+                    "rightValue": "CONSULTA",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consulta"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        768,
+        0
+      ],
+      "id": "5123d713-7507-4d42-a542-e82db60f7a20",
+      "name": "Switch: Clasificar Lead"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc",
+          "mode": "list",
+          "cachedResultName": "Clasificador_Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1954862835,
+          "mode": "list",
+          "cachedResultName": "Sin_Clasificar",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc/edit#gid=1954862835"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "{{ $json.leadData.fecha_legible }}",
+            "Nombre": "{{ $json.leadData.nombre }}",
+            "Teléfono": "{{ $json.leadData.telefono }}",
+            "Mensaje": "{{ $json.leadData.mensaje }}",
+            "Requiere_Revision": "Sí"
+          },
+          "matchingColumns": [
+            "Fecha"
+          ],
+          "schema": [
+            {
+              "id": "Fecha",
+              "displayName": "Fecha",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Nombre",
+              "displayName": "Nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Teléfono",
+              "displayName": "Teléfono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Mensaje",
+              "displayName": "Mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Requiere_Revision",
+              "displayName": "Requiere_Revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1232,
+        320
+      ],
+      "id": "2033530b-9812-4f4a-8fda-a8eb0f4b9eb4",
+      "name": "Guardar en Sin_Clasificar",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BxBYKwGOquqy0045",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc",
+          "mode": "list",
+          "cachedResultName": "Clasificador_Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1568904656,
+          "mode": "list",
+          "cachedResultName": "Consultas",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc/edit#gid=1568904656"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "={{ $json.leadData.fecha_legible }}",
+            "Nombre": "={{ $json.leadData.nombre }}",
+            "Teléfono": "={{ $json.leadData.telefono }}",
+            "Consulta": "={{ $json.leadData.mensaje }}",
+            "Respondido": "No"
+          },
+          "matchingColumns": [
+            "Fecha"
+          ],
+          "schema": [
+            {
+              "id": "Fecha",
+              "displayName": "Fecha",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Nombre",
+              "displayName": "Nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Teléfono",
+              "displayName": "Teléfono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Consulta",
+              "displayName": "Consulta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Respondido",
+              "displayName": "Respondido",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1232,
+        128
+      ],
+      "id": "3299466c-9e4e-44ab-bdc6-239314e99f57",
+      "name": "Guardar en Consultas",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BxBYKwGOquqy0045",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc",
+          "mode": "list",
+          "cachedResultName": "Clasificador_Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1398469520,
+          "mode": "list",
+          "cachedResultName": "Tickets_Soporte",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc/edit#gid=1398469520"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "={{ $json.leadData.fecha_legible }}",
+            "Nombre": "={{ $json.leadData.nombre }}",
+            "Teléfono": "={{ $json.leadData.telefono }}",
+            "Problema": "={{ $json.leadData.mensaje }}",
+            "Estado": "Abierto",
+            "Prioridad": "Media"
+          },
+          "matchingColumns": [
+            "Fecha"
+          ],
+          "schema": [
+            {
+              "id": "Fecha",
+              "displayName": "Fecha",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Nombre",
+              "displayName": "Nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Teléfono",
+              "displayName": "Teléfono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Problema",
+              "displayName": "Problema",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Prioridad",
+              "displayName": "Prioridad",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1232,
+        -80
+      ],
+      "id": "8f292c06-7365-44f6-b761-7b6ad064fbbc",
+      "name": "Guardar en Tickets_Soporte",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BxBYKwGOquqy0045",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc",
+          "mode": "list",
+          "cachedResultName": "Clasificador_Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads_Ventas",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1XqToJFK7yb6AO8grKwsU1APOC61a40hd94ns1NeNDfc/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "={{ $json.leadData.fecha_legible }}",
+            "Nombre": "={{ $json.leadData.nombre }}",
+            "Teléfono": "={{ $json.leadData.telefono }}",
+            "Mensaje": "={{ $json.leadData.mensaje }}",
+            "Estado": "Pendiente"
+          },
+          "matchingColumns": [
+            "Fecha"
+          ],
+          "schema": [
+            {
+              "id": "Fecha",
+              "displayName": "Fecha",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Nombre",
+              "displayName": "Nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Teléfono",
+              "displayName": "Teléfono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Mensaje",
+              "displayName": "Mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1232,
+        -272
+      ],
+      "id": "2d0676cd-f130-46bd-8daa-5db98b4ffd0c",
+      "name": "Guardar_Leads_Ventas",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BxBYKwGOquqy0045",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "WhatsApp Trigger": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Clasificador": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Extraer y Estructurar Datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer y Estructurar Datos": {
+      "main": [
+        [
+          {
+            "node": "Switch: Clasificar Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch: Clasificar Lead": {
+      "main": [
+        [
+          {
+            "node": "Guardar_Leads_Ventas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guardar en Tickets_Soporte",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guardar en Consultas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guardar en Sin_Clasificar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "6a1fb47a-cb13-4255-98a4-de7cf55d486b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c8dd7cfffac62362147f399e4b61b816fd3f32d225b4498030d849a21d6ac360"
+  },
+  "id": "nurgaM72TtMHjDlQ",
+  "tags": []
+}
